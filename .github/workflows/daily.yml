@@ -57,6 +57,9 @@ jobs:
       - name: 等待後接力
         run: |
           sleep 780
-          # 有其他執行（例如按 .bat 觸發的）還在跑或排隊，就交給它接力，這條停下，避免兩條接力同時跑
-          n=$(gh run list -w daily-forecast -L 20 --json databaseId,status -q '[.[] | select(.databaseId != ${{ github.run_id }} and .status != "completed")] | length')
-          if [ "$n" = "0" ]; then gh workflow run daily-forecast --ref main && echo "已接力"; else echo "另有 $n 個執行中，交給它接力"; fi
+          # 只讓給「比自己晚開始」且還沒結束的執行（例如按 .bat 觸發的）；兩次同時開始時，較晚的一定會接，不會兩邊都停
+          n=$(gh run list -w daily-forecast -L 20 --json databaseId,status -q '[.[] | select(.databaseId > ${{ github.run_id }} and .status != "completed")] | length')
+          if [ "$n" = "0" ]; then
+            for i in 1 2 3; do gh workflow run daily-forecast --ref main && { echo "已接力"; exit 0; }; sleep 30; done
+            echo "接力失敗，等每小時備用排程"; exit 1
+          else echo "有較新的執行 $n 個，交給它接力"; fi
