@@ -3,7 +3,7 @@
 import sys, os, json, datetime as dt, urllib.request, html
 import fetch, model, interval
 D = model.D
-OUT = sys.argv[1] if len(sys.argv) > 1 else '/mnt/c/Users/User/Desktop/台股開盤預估.html'
+OUT = sys.argv[1] if len(sys.argv) > 1 else '/mnt/c/Users/User/Desktop/台股開盤預估(本機備份).html'
 now = dt.datetime.utcnow() + dt.timedelta(hours=8)
 today = now.date()
 
