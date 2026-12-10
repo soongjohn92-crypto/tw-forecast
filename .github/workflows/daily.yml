@@ -8,12 +8,12 @@ permissions:
   pages: write
   id-token: write
   actions: write
-concurrency:
-  group: daily-forecast
-  cancel-in-progress: false
 jobs:
   run:
     runs-on: ubuntu-latest
+    concurrency:
+      group: daily-forecast-run
+      cancel-in-progress: false
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
@@ -46,7 +46,7 @@ jobs:
       - id: deploy
         uses: actions/deploy-pages@v4
   next:
-    # 接力：等 13 分鐘後叫自己再跑一次（約每 15 分鐘更新）；已有排隊中的就不重複叫
+    # 接力：等 13 分鐘後叫自己再跑一次（約每 15 分鐘更新）
     needs: run
     if: always()
     runs-on: ubuntu-latest
@@ -57,5 +57,6 @@ jobs:
       - name: 等待後接力
         run: |
           sleep 780
-          n=$(gh run list -w daily-forecast --json status -q '[.[] | select(.status=="queued" or .status=="waiting" or .status=="pending")] | length')
-          if [ "$n" = "0" ]; then gh workflow run daily-forecast --ref main && echo "已接力"; else echo "已有 $n 個排隊，不重複"; fi
+          # 有其他執行（例如按 .bat 觸發的）還在跑或排隊，就交給它接力，這條停下，避免兩條接力同時跑
+          n=$(gh run list -w daily-forecast -L 20 --json databaseId,status -q '[.[] | select(.databaseId != ${{ github.run_id }} and .status != "completed")] | length')
+          if [ "$n" = "0" ]; then gh workflow run daily-forecast --ref main && echo "已接力"; else echo "另有 $n 個執行中，交給它接力"; fi
