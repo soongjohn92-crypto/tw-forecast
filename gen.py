@@ -197,7 +197,7 @@ iv_html = (f'加權指數開盤預估 <b style="font-size:26px">{IV["mu"]:,.0f}<
            f'80% 可能區間 <b>{IV["lo"]:,.0f}～{IV["hi"]:,.0f}</b>（±{IV["half"]:,.0f} 點）　今天不確定度：<b style="color:{LVL[IV["lvl"]]}">{IV["lvl"]}</b><br>'
            f'<small>雙輸出單層網路：一個估開盤點數、一個估今天多難猜（夜盤震幅大、量大 → 區間放寬）；論文回測 233 天，實際開盤落在 80% 區間內 82%</small>'
            if IV else '加權開盤預估：資料不足，暫無')
-night_note = '<p class="warn">⚠ 現在不是早上 5:00–9:00，夜盤可能還在進行或已被日盤取代，數字僅供參考；正式預測以早上那版為準。</p>'
+night_note = '<p class="warn">⚠ 夜盤進行時段，數字僅供參考，正式預測以早上 05:30 後為準，其餘時段每 15 分鐘自動更新浮動預估。</p>'
 if now.hour >= 5 and now.hour < 9: night_note = ''
 
 page = f'''<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
