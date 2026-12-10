@@ -1,0 +1,15 @@
+name: probe
+on: workflow_dispatch
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: reach data sources
+        run: |
+          t(){ code=$(curl -s -o /tmp/o -w "%{http_code}" --max-time 25 "$@"); echo "$code $(wc -c </tmp/o) bytes :: ${@: -1}"; head -c 160 /tmp/o; echo; }
+          t "https://www.twse.com.tw/rwd/zh/TAIEX/MI_5MINS_HIST?date=20261201&response=json"
+          t "https://www.twse.com.tw/rwd/zh/fund/BFI82U?dayDate=20261209&type=day&response=json"
+          t "https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=tse_t00.tw&json=1"
+          t -X POST -H 'Content-Type: application/json' -d '{"MarketType":"1","SymbolType":"F","KindID":"1","CID":"TXF","ExpireMonth":"","RowSize":"全部","PageNo":"","SortColumn":"","AscDesc":"A"}' https://mis.taifex.com.tw/futures/api/getQuoteList
+          t -A "Mozilla/5.0" "https://www.taifex.com.tw/cht/3/futDataDown"
+          t -A "Mozilla/5.0" "https://query1.finance.yahoo.com/v8/finance/chart/TSM?range=5d&interval=1d"
