@@ -1,0 +1,26 @@
+name: daily-forecast
+on:
+  schedule:
+    - cron: '30 21 * * *'   # 每天台灣時間 05:30（UTC 21:30）；GitHub 排程常延遲 5～30 分鐘
+  workflow_dispatch:         # 手機捷徑或網頁上手動觸發
+permissions:
+  contents: write
+concurrency:
+  group: daily-forecast
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    env:
+      TZ: Asia/Taipei
+    steps:
+      - uses: actions/checkout@v4
+      - name: 更新資料、重算模型、產生網頁
+        run: python3 gen.py index.html
+      - name: 存回結果
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.html data
+          git commit -m "forecast $(date '+%Y-%m-%d %H:%M')" || echo "沒有變化"
+          git push
