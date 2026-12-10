@@ -1,12 +1,13 @@
 name: daily-forecast
 on:
   schedule:
-    - cron: '*/15 * * * *'   # 每 15 分鐘重算一次（GitHub 排程常延遲，實際約 15～30 分鐘）
+    - cron: '17 * * * *'     # 備用：每小時一次，接力中斷時重新啟動（GitHub 排程常延遲或略過）
   workflow_dispatch:          # 手機捷徑或網頁上手動觸發
 permissions:
   contents: write
   pages: write
   id-token: write
+  actions: write
 concurrency:
   group: daily-forecast
   cancel-in-progress: false
@@ -44,3 +45,17 @@ jobs:
           path: _site
       - id: deploy
         uses: actions/deploy-pages@v4
+  next:
+    # 接力：等 13 分鐘後叫自己再跑一次（約每 15 分鐘更新）；已有排隊中的就不重複叫
+    needs: run
+    if: always()
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: 等待後接力
+        run: |
+          sleep 780
+          n=$(gh run list -w daily-forecast --json status -q '[.[] | select(.status=="queued" or .status=="waiting" or .status=="pending")] | length')
+          if [ "$n" = "0" ]; then gh workflow run daily-forecast --ref main && echo "已接力"; else echo "已有 $n 個排隊，不重複"; fi
