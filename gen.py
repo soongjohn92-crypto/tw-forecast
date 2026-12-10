@@ -1,0 +1,245 @@
+# 每天跑：更新資料 → 重新回歸 → 算今天的預估 → 寫 HTML
+# python3 gen.py [輸出路徑]
+import sys, os, json, datetime as dt, urllib.request, html
+import fetch, model, interval
+D = model.D
+OUT = sys.argv[1] if len(sys.argv) > 1 else '/mnt/c/Users/User/Desktop/台股開盤預估.html'
+now = dt.datetime.utcnow() + dt.timedelta(hours=8)
+today = now.date()
+
+# 1. 更新資料（最近 40 天內的月份會重抓）
+fetch.main('20250601', today.strftime('%Y%m%d'))
+A = json.load(open(os.path.join(D, 'all.json'))); US = json.load(open(os.path.join(D, 'us.json')))
+
+# 2. 即時夜盤（期交所行情）
+def live_night():
+    req = urllib.request.Request('https://mis.taifex.com.tw/futures/api/getQuoteList',
+        data=json.dumps({"MarketType": "1", "SymbolType": "F", "KindID": "1", "CID": "TXF", "ExpireMonth": "",
+                         "RowSize": "全部", "PageNo": "", "SortColumn": "", "AscDesc": "A"}).encode(),
+        headers={'Content-Type': 'application/json', **fetch.UA})
+    q = json.load(urllib.request.urlopen(req, timeout=30))['RtData']['QuoteList']
+    q = [x for x in q if x.get('CLastPrice') and 'TXF' in x.get('SymbolID', '') and x['SymbolID'].endswith('-M')]
+    x = max(q, key=lambda r: float(r.get('CTotalVolume') or 0))
+    f = lambda k: float(x[k])
+    return dict(o=f('COpenPrice'), h=f('CHighPrice'), l=f('CLowPrice'), c=f('CLastPrice'), ref=f('CRefPrice'),
+                vol=f('CTotalVolume'), name=x['DispCName'], time=x.get('CTime', ''), date=x.get('CDate', ''))
+
+days = sorted(k for k in A['taiex'])
+tk = today.strftime('%Y%m%d')
+# 要預測的交易日：今天 13:30 前且今天還沒收盤 → 今天；否則 → 下一個平日
+if now.hour * 60 + now.minute < 13 * 60 + 30 and today.weekday() < 5:
+    target = today
+else:
+    target = today + dt.timedelta(days=1)
+    while target.weekday() >= 5: target += dt.timedelta(days=1)
+tg = target.strftime('%Y%m%d')
+past = [k for k in days if k < tg]; prev, prev2 = past[-1], past[-2]
+try:
+    N = live_night(); night_ok = True
+except Exception as e:
+    N = None; night_ok = False
+night = dict(N, mon=None) if N else None
+if night: night.pop('mon')
+F = model.features(tg, prev, prev2, A, US, night=dict(night, ref=night['ref']) if night else None)
+if F and night: F['night'] = (night['c'] / night['ref'] - 1) * 100   # 即時用期交所參考價
+
+# 2b. 加權指數開盤點數＋80% 區間（雙輸出單層網路）
+try:
+    IV = interval.forecast(A, US, tg, prev, N) if N else None
+except Exception:
+    IV = None
+
+# 3. 回歸（全部歷史重新算權重）＋回測
+rows = model.dataset(A, US)
+RES = {}
+for y in ['y_day', 'y_intra']:
+    M = model.fit(rows, y); bt = model.backtest(rows, y); sh = model.single_hit(rows, y)
+    p, contrib = model.prob(M, F) if F else (None, {})
+    RES[y] = dict(M=M, bt=bt, sh=sh, p=p, c=contrib)
+
+# 4. 預測紀錄（自己存、之後對答案）
+LP = os.path.join(D, 'log.json'); LOG = json.load(open(LP)) if os.path.exists(LP) else {}
+if F and night_ok:
+    ent = LOG.get(tg, {})
+    if not ent.get('locked'):
+        ent.update(p_day=RES['y_day']['p'], p_intra=RES['y_intra']['p'], night=F['night'],
+                   made=now.strftime('%m/%d %H:%M'))
+        if IV: ent.update(o_mu=IV['mu'], o_lo=IV['lo'], o_hi=IV['hi'])
+        if now.hour >= 5 and now.hour < 9 and tg == tk: ent['locked'] = True   # 早上這版當正式預測
+        LOG[tg] = ent
+for k, e in LOG.items():
+    if k in A['taiex'] and 'act_day' not in e:
+        pk = [d for d in days if d < k]
+        if pk:
+            e['act_day'] = A['taiex'][k][3] > A['taiex'][pk[-1]][3]
+            e['act_open'] = A['taiex'][k][0]
+            e['chg'] = (A['taiex'][k][3] / A['taiex'][pk[-1]][3] - 1) * 100
+            g = A['fut'].get(k, {}).get('一般')
+            if g: e['act_intra'] = g['c'] > g['o']
+json.dump(LOG, open(LP, 'w'), ensure_ascii=False, indent=1)
+
+# 4b. 逐日回測（2025/12/22 起，每天只用那天以前的資料算權重；結果快取，過去的日子不用重算）
+WP = os.path.join(D, 'wf.json'); WF = json.load(open(WP)) if os.path.exists(WP) else {}
+for r in rows:
+    if r['day'] < '20251222' or r['day'] in WF: continue
+    tr = [x for x in rows if x['day'] < r['day']]
+    WF[r['day']] = dict(night=r['f']['night'], pd=model.prob(model.fit(tr, 'y_day', it=1500), r['f'])[0],
+                        pi=model.prob(model.fit(tr, 'y_intra', it=1500), r['f'])[0],
+                        yd=r['y_day'], yi=r['y_intra'], chg=r['chg'], intra=r['intra'])
+json.dump(WF, open(WP, 'w'), indent=1)
+wk = sorted(WF); n = len(wk)
+hd = sum((WF[k]['pd'] > .5) == (WF[k]['yd'] == 1) for k in wk); hi = sum((WF[k]['pi'] > .5) == (WF[k]['yi'] == 1) for k in wk)
+cf = [k for k in wk if abs(WF[k]['pd'] - .5) > .15]; hc = sum((WF[k]['pd'] > .5) == (WF[k]['yd'] == 1) for k in cf)
+dn = sum(1 - WF[k]['yd'] for k in wk); base = max(dn, n - dn)
+mk = lambda p, y: '⭕' if (p > .5) == (y == 1) else '❌'
+wrows = ''.join(f'<tr><td>{int(k[4:6])}/{int(k[6:])}</td><td class="num">{WF[k]["night"]:+.2f}%</td><td class="num">{WF[k]["pd"]*100:.0f}%</td>'
+                f'<td class="num">{WF[k]["chg"]:+.2f}%</td><td>{mk(WF[k]["pd"], WF[k]["yd"])}</td><td class="num">{WF[k]["pi"]*100:.0f}%</td>'
+                f'<td class="num">{WF[k]["intra"]:+,.0f} 點</td><td>{mk(WF[k]["pi"], WF[k]["yi"])}</td></tr>' for k in reversed(wk))
+wsum = (f'<table><tr><th>項目</th><th>命中</th><th>命中率</th><th>比較基準</th></tr>'
+        f'<tr><td><b>全天方向</b></td><td class="num">{hd}／{n}</td><td class="num"><b>{hd/n*100:.0f}%</b></td><td>這段期間 {dn} 天收黑，一律猜{"跌" if dn >= n - dn else "漲"}是 {base/n*100:.0f}%</td></tr>'
+        f'<tr><td>全天，模型很有把握的日子（機率 ≥65% 或 ≤35%）</td><td class="num">{hc}／{len(cf)}</td><td class="num"><b>{(hc/len(cf)*100 if cf else 0):.0f}%</b></td><td>—</td></tr>'
+        f'<tr><td>盤中走高或走低</td><td class="num">{hi}／{n}</td><td class="num"><b>{hi/n*100:.0f}%</b></td><td>接近或低於 50%＝猜不準</td></tr></table>')
+
+mon = {}
+for k in wk: mon.setdefault(k[:6], []).append(k)
+def hr(ks, p, y):
+    if not ks: return '—'
+    h = sum((WF[k][p] > .5) == (WF[k][y] == 1) for k in ks); return f'<b>{h/len(ks)*100:.0f}%</b>（{h}／{len(ks)}）'
+msum = '<table><tr><th>月份</th><th>交易日</th><th>全天命中</th><th>有把握的日子命中</th><th>盤中命中</th></tr>' + ''.join(
+    f'<tr><td>{int(m[4:])} 月</td><td class="num">{len(v)}</td><td class="num">{hr(v, "pd", "yd")}</td>'
+    f'<td class="num">{hr([k for k in v if abs(WF[k]["pd"] - .5) > .15], "pd", "yd")}</td><td class="num">{hr(v, "pi", "yi")}</td></tr>'
+    for m, v in sorted(mon.items())) + '</table>'
+
+# 依夜盤漲跌幅分組（不分漲跌，看絕對值）
+NB = [(1.5, '1.5% 以上', '大漲或大跌'), (0.5, '0.5%～1.5%', '中等'), (0, '0.5% 以下', '平平')]
+def nb(x):
+    for i, (t, _, _) in enumerate(NB):
+        if abs(x) >= t: return i
+nh = {i: [] for i in range(len(NB))}
+for k in wk: nh[nb(WF[k]['night'])].append((WF[k]['pd'] > .5) == (WF[k]['yd'] == 1))
+nrows = ''.join(f'<tr><td>{NB[i][1]}</td><td>{NB[i][2]}</td><td class="num">{len(nh[i])}</td><td class="num"><b>{sum(nh[i])/len(nh[i])*100:.0f}%</b>（{sum(nh[i])}／{len(nh[i])}）</td></tr>' for i in range(len(NB)) if nh[i])
+nnote = ('<p class="note"><b>夜盤「平平」是什麼意思？</b>指夜盤收盤跟前一天日盤收盤比，漲跌不到 0.5%（約 190 點以內）；這裡看的是<b>漲跌幅</b>，不是震幅（最高減最低）。<br>'
+         '下表是依夜盤漲跌幅分組的全天命中率：</p><table><tr><th>夜盤漲跌幅（不分漲跌）</th><th>白話</th><th>天數</th><th>全天命中率</th></tr>' + nrows + '</table>'
+         '<p class="note"><b>怎麼看：</b>夜盤大漲或大跌（1.5% 以上）的日子最準，因為夜盤已經把美股和國際消息反映進去，隔天大多順著走；'
+         '夜盤平平的日子命中率明顯較低（約六成），因為方向比較容易被白天盤中的新消息（例如台積電、外資當天買賣）改變。'
+         '<b>要判斷今天可不可信，看上面「今天可信度」最直接</b>，夜盤平不平只是輔助。</p>')
+# 5. HTML
+import statistics
+gap_corr = statistics.correlation([r['f']['night'] for r in rows], [r['gap'] for r in rows])
+def esc(s): return html.escape(str(s))
+def fmt(k, v):
+    return {'night': f'{v:+.2f}%', 'npos': f'{v+0.5:.0%} 位置', 'frn': f'{v:+,.0f} 億', 'doi': f'{v:+,.0f} 口',
+            'twd': f'{v:+.2f}%', 'sox': f'{v:+.2f}%', 'tsm': f'{v:+.2f}%'}[k]
+def verdict(p):
+    if p is None: return ('資料不足', '#888')
+    if p >= .65: return ('偏多（走高機率較高）', '#c0392b')
+    if p >= .55: return ('略偏多', '#e67e22')
+    if p > .45: return ('沒有明顯方向', '#7f8c8d')
+    if p > .35: return ('略偏空', '#16a085')
+    return ('偏空（走低機率較高）', '#1e8449')
+wd = '一二三四五六日'
+title_day = f'{target.month}/{target.day}（{wd[target.weekday()]}）'
+gap_pts = (F['night'] / 100 * A['taiex'][prev][3]) if F else None
+
+# 可信度提醒：依逐日回測，把機率離 50% 的距離分組算命中率
+BK = [(.30, '很極端（80% 以上或 20% 以下）', '最可信'), (.15, '65%～80% 或 20%～35%', '可以參考'),
+      (.05, '55%～65% 或 35%～45%', '參考就好，天數少'), (0, '45%～55%', '當作沒有預測')]
+def bucket(p):
+    d = abs(p - .5)
+    for i, (t, _, _) in enumerate(BK):
+        if d >= t: return i
+bh = {i: [] for i in range(len(BK))}
+for k in wk: bh[bucket(WF[k]['pd'])].append((WF[k]['pd'] > .5) == (WF[k]['yd'] == 1))
+brate = {i: (sum(v) / len(v) * 100 if v else None, len(v)) for i, v in bh.items()}
+guide = ('<div class="rel" style="margin-top:12px">⚠ 提醒：先看大數字離 50% 多遠，越極端越可信；<b>接近 50%（45%～55%）時當作沒有預測</b>，不用看震幅或夜盤平不平。<br>'
+         + ''.join(f'{BK[i][1]}：過去 {brate[i][1]} 天命中 {brate[i][0]:.0f}%（{BK[i][2]}）<br>' for i in range(len(BK)) if brate[i][0] is not None) + '</div>')
+cards = ''
+for y, name, desc in [('y_day', '全天', '收盤比前一天收盤高還是低'), ('y_intra', '盤中', '開盤之後一路走高還是走低（收盤 vs 開盤）')]:
+    R = RES[y]; v, col = verdict(R['p']); bt = R['bt']
+    rel = '<div class="rel">盤中這一項歷來猜不準，只當參考</div>'
+    if y == 'y_day' and R['p'] is not None:
+        bi = bucket(R['p']); rr, rn = brate[bi]
+        rel = f'<div class="rel">今天可信度：<b>{BK[bi][2]}</b>（過去機率落在 {BK[bi][1]} 的 {rn} 天，命中 {rr:.0f}%）</div>' if rr is not None else ''
+    pct = f"{R['p']*100:.0f}%" if R['p'] is not None else '—'
+    cards += f'''<div class="card"><div class="lab">{name}：{desc}</div>
+<div class="big" style="color:{col}"><span>上漲機率 </span>{pct}</div><div class="vd" style="background:{col}">{v}</div>
+{rel}<div class="bt">回測：{bt["test_from"][4:6]}/{bt["test_from"][6:]}–{bt["test_to"][4:6]}/{bt["test_to"][6:]} 共 {bt["n_test"]} 天，命中 <b>{bt["acc"]*100:.0f}%</b>（亂猜或一律猜多約 {bt["base"]*100:.0f}%）；
+機率離 50% 超過 15 個百分點的 {bt["conf_n"]} 天，命中 <b>{(bt["conf_acc"] or 0)*100:.0f}%</b></div></div>'''
+
+trs = ''
+for k, nm, ds in model.FEATS:
+    v = F[k] if F else None
+    c1 = RES['y_day']['c'].get(k, 0); c2 = RES['y_intra']['c'].get(k, 0)
+    w1 = RES['y_day']['M']['w'][k]; h1 = RES['y_day']['sh'][k][0]
+    bar = lambda c: f'<div class="bar"><i style="{"left:50%" if c>=0 else f"right:50%"};width:{min(abs(c),1.5)/1.5*50:.0f}%;background:{"#c0392b" if c>=0 else "#1e8449"}"></i></div>'
+    trs += f'<tr><td><b>{nm}</b><br><small>{ds}</small></td><td class="num">{fmt(k, v) if v is not None else "—"}</td><td>{bar(c1)}</td><td>{bar(c2)}</td><td class="num">{w1:+.2f}</td><td class="num">{(h1 or 0)*100:.0f}%</td></tr>'
+
+lg = ''
+for k in sorted(LOG, reverse=True)[:15]:
+    e = LOG[k]; ok = lambda p, a: '' if a is None or p is None else ('⭕' if (p > .5) == a else '❌')
+    lg += (f'<tr><td>{k[4:6]}/{k[6:]}</td><td class="num">{e.get("p_day", 0)*100:.0f}%</td><td>{ok(e.get("p_day"), e.get("act_day"))}</td>'
+           f'<td class="num">{e.get("p_intra", 0)*100:.0f}%</td><td>{ok(e.get("p_intra"), e.get("act_intra"))}</td>'
+           f'<td class="num">{(format(e["o_mu"], ",.0f") + "<br><small>" + format(e["o_lo"], ",.0f") + "～" + format(e["o_hi"], ",.0f") + "</small>") if "o_mu" in e else "—"}</td>'
+           f'<td class="num">{(format(e["act_open"], ",.0f") + (" ⭕" if e["o_lo"] <= e["act_open"] <= e["o_hi"] else " ❌")) if ("act_open" in e and "o_mu" in e) else ("—" if "o_mu" not in e else "尚未開盤")}</td>'
+           f'<td class="num">{(format(e["chg"], "+.2f") + "%" if "chg" in e else "尚未收盤")}</td><td><small>{e.get("made","")}{" 正式" if e.get("locked") else ""}</small></td></tr>')
+done = [e for e in LOG.values() if 'act_day' in e and e.get('locked')]
+iv_done = [e for e in LOG.values() if 'act_open' in e and 'o_mu' in e and e.get('locked')]
+iv_hit = (f'；加權開盤區間已對答案 {len(iv_done)} 天，落在區間內 {sum(e["o_lo"] <= e["act_open"] <= e["o_hi"] for e in iv_done)} 天（目標約 80%）' if iv_done else '')
+live_hit = (f'正式預測已對答案 {len(done)} 天，全天命中 {sum((e["p_day"]>.5)==e["act_day"] for e in done)} 天'
+            if done else '還沒有對過答案的正式預測（每天早上 5:00–9:00 跑的那版算正式）')
+
+ninfo = (f'{esc(N["name"])} 夜盤：開 {N["o"]:,.0f}　高 {N["h"]:,.0f}　低 {N["l"]:,.0f}　現 {N["c"]:,.0f}　'
+         f'（參考價 {N["ref"]:,.0f}，{N["c"]-N["ref"]:+,.0f} 點）　量 {N["vol"]:,.0f} 口　資料時間 {N["time"][:2]}:{N["time"][2:4]}'
+         if N else '夜盤資料抓不到')
+LVL = {'平靜': '#1e8449', '一般': '#b9770e', '震盪': '#c0392b'}
+iv_html = (f'加權指數開盤預估 <b style="font-size:26px">{IV["mu"]:,.0f}</b> 點（{IV["mu"]-A["taiex"][prev][3]:+,.0f} 點）<br>'
+           f'80% 可能區間 <b>{IV["lo"]:,.0f}～{IV["hi"]:,.0f}</b>（±{IV["half"]:,.0f} 點）　今天不確定度：<b style="color:{LVL[IV["lvl"]]}">{IV["lvl"]}</b><br>'
+           f'<small>雙輸出單層網路：一個估開盤點數、一個估今天多難猜（夜盤震幅大、量大 → 區間放寬）；論文回測 233 天，實際開盤落在 80% 區間內 82%</small>'
+           if IV else '加權開盤預估：資料不足，暫無')
+night_note = '<p class="warn">⚠ 現在不是早上 5:00–9:00，夜盤可能還在進行或已被日盤取代，數字僅供參考；正式預測以早上那版為準。</p>'
+if now.hour >= 5 and now.hour < 9: night_note = ''
+
+page = f'''<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>台股開盤預估</title><style>
+body{{font-family:"標楷體","DFKai-SB","BiauKai",serif;max-width:980px;margin:20px auto;padding:0 14px;color:#222;background:#fafaf7}}
+h1{{font-size:28px;margin:6px 0}} h2{{font-size:21px;border-left:6px solid #2c3e50;padding-left:8px;margin-top:28px}}
+.sub{{color:#555}} .row{{display:flex;gap:14px;flex-wrap:wrap}} .card{{flex:1;min-width:280px;background:#fff;border:1px solid #ddd;border-radius:10px;padding:14px}}
+.lab{{font-weight:bold}} .big{{font-size:46px;font-weight:bold;margin:6px 0}} .big span{{font-size:16px;color:#555}}
+.vd{{display:inline-block;color:#fff;padding:3px 10px;border-radius:6px}} .bt{{font-size:14px;color:#444;margin-top:10px;line-height:1.6}}
+table{{border-collapse:collapse;width:100%;background:#fff}} td,th{{border:1px solid #ddd;padding:6px 8px;vertical-align:middle}} th{{background:#eef2f5}}
+.num{{text-align:right;white-space:nowrap}} small{{color:#666}}
+.bar{{position:relative;height:14px;background:#f0f0f0;min-width:110px}} .bar i{{position:absolute;top:0;height:14px}} .bar:after{{content:"";position:absolute;left:50%;top:-2px;height:18px;border-left:1px solid #333}}
+.gap{{font-size:20px;background:#fff;border:1px solid #ddd;border-radius:10px;padding:12px}} .warn{{color:#b9770e}} .rel{{margin-top:10px;background:#fff8e1;border-left:5px solid #f0a500;padding:6px 10px;font-size:15px;line-height:1.7}} .note{{font-size:14px;color:#555;line-height:1.7}}
+</style></head><body>
+<h1>台股預估：{title_day}</h1>
+<div class="sub">更新時間 {now:%Y/%m/%d %H:%M}　｜　前一交易日 {prev[4:6]}/{prev[6:]} 加權收盤 {A["taiex"][prev][3]:,.2f}</div>
+{night_note}
+<h2>一、開盤：大概開幾點</h2>
+<div class="gap">{ninfo}<br>
+{iv_html}
+<div style="margin-top:8px">台指期日盤開盤約 <b>{(f"{gap_pts:+,.0f} 點（{F['night']:+.2f}%）" if gap_pts is not None else "—")}</b>
+<small>（期貨幾乎照夜盤開：夜盤漲跌和台指期開盤跳空的相關係數 {gap_corr:.2f}）</small></div></div>
+<div class="rel">⚠ 加權指數開盤平均只反映夜盤漲跌的約四成（09:00 很多股票還沒成交，仍用前一天收盤價算），所以<b>不要用「夜盤漲多少就開多少」估加權開盤</b>，那樣誤差最大；夜盤漲的日子，盤中通常會補上（約 88% 的日子最高價摸到夜盤換算價）。</div>
+<h2>二、開盤後：走高還是走低</h2>
+<div class="row">{cards}</div>
+{guide}
+<h2>三、各線索今天的分數</h2>
+<table><tr><th>線索</th><th>今天數值</th><th>對「全天」的推力</th><th>對「盤中」的推力</th><th>全天權重</th><th>單獨命中</th></tr>{trs}</table>
+<p class="note">推力：紅色往右＝推向上漲，綠色往左＝推向下跌，長度＝這個線索今天的影響力（＝權重 ×〔今天數值跟平常差多少〕）。<br>
+權重：用 {rows[0]["day"][:4]}/{rows[0]["day"][4:6]} 到 {rows[-1]["day"][:4]}/{rows[-1]["day"][4:6]} 共 {len(rows)} 個交易日做邏輯迴歸，每次更新都用全部資料重算，資料越多越可靠。<br>
+單獨命中：只看這一個線索的正負號猜全天漲跌，過去猜對的比例（50% 就等於沒用）。</p>
+<h2>四、預測紀錄（對答案）</h2>
+<p class="note">{live_hit}{iv_hit}</p>
+<table><tr><th>日期</th><th>全天上漲機率</th><th>對錯</th><th>盤中走高機率</th><th>對錯</th><th>加權開盤預估<br><small>80% 區間</small></th><th>加權實際開盤<br><small>⭕＝落在區間內</small></th><th>加權實際漲跌</th><th>預測時間</th></tr>{lg}</table>
+<h2>五、逐日回測（{int(wk[0][4:6])}/{int(wk[0][6:])} 起，共 {n} 個交易日）</h2>
+<p class="note">每一天都只用那天以前的資料算權重，等於模擬當時真的在用這個模型；每天會自動多加一天。</p>
+{wsum}
+<p class="note">各月份命中率（看模型有沒有越來越準）：</p>
+{msum}
+{nnote}
+<table><tr><th>日期</th><th>夜盤</th><th>全天上漲機率</th><th>加權實際</th><th>全天</th><th>盤中走高機率</th><th>盤中實際（收－開）</th><th>盤中</th></tr>{wrows}</table>
+<p class="note">說明：這是用公開資料做的統計參考，不是投資建議；開盤後當天的新聞和國際盤變化，模型都看不到。命中率接近 50% 的項目，代表那部分幾乎猜不準。<br>
+資料來源：期交所（夜盤、外資期貨未平倉）、證交所（加權指數、外資買賣超）、Yahoo Finance（費半、台積電 ADR、新台幣匯率）。</p>
+</body></html>'''
+open(OUT, 'w', encoding='utf8').write(page)
+print('ok', OUT, {y: (RES[y]['p'], RES[y]['bt']) for y in RES})
