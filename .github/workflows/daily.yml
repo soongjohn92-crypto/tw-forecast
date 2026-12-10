@@ -26,25 +26,27 @@ jobs:
           mkdir -p _site
           python3 gen.py _site/index.html
           touch _site/.nojekyll
-      - name: 資料每天存回一次（早上 05:00 後第一次執行）
-        run: |
-          today=$(date +%F)
-          if [ "$(date +%H)" -ge 5 ] && ! git log --since="$today 00:00" --format=%s | grep -q "^data $today"; then
-            cp _site/index.html index.html
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add index.html data
-            git commit -m "data $today" || echo "沒有變化"
-            git push
-          else
-            echo "今天的資料已存過，這次只更新網頁"
-          fi
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
       - id: deploy
         uses: actions/deploy-pages@v4
+      - name: 資料每天存回一次（早上 05:00 後第一次執行；先發布網頁，存檔失敗也不影響網頁）
+        continue-on-error: true
+        run: |
+          today=$(date +%F)
+          if [ "$(date +%H)" -ge 5 ] && [ "$(cat data/saved_day 2>/dev/null)" != "$today" ]; then
+            echo "$today" > data/saved_day
+            cp _site/index.html index.html
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add index.html data
+            git commit -m "data $today" || echo "沒有變化"
+            for i in 1 2 3; do git pull --rebase -X theirs && git push && break; sleep 10; done
+          else
+            echo "今天的資料已存過，這次只更新網頁"
+          fi
   next:
     # 接力：等 13 分鐘後叫自己再跑一次（約每 15 分鐘更新）
     needs: run
