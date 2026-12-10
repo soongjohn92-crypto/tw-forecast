@@ -4,12 +4,10 @@ jobs:
   probe:
     runs-on: ubuntu-latest
     steps:
-      - name: reach data sources
+      - name: taifex downloads (POST like fetch.py)
         run: |
-          t(){ code=$(curl -s -o /tmp/o -w "%{http_code}" --max-time 25 "$@"); echo "$code $(wc -c </tmp/o) bytes :: ${@: -1}"; head -c 160 /tmp/o; echo; }
-          t "https://www.twse.com.tw/rwd/zh/TAIEX/MI_5MINS_HIST?date=20261201&response=json"
-          t "https://www.twse.com.tw/rwd/zh/fund/BFI82U?dayDate=20261209&type=day&response=json"
-          t "https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=tse_t00.tw&json=1"
-          t -X POST -H 'Content-Type: application/json' -d '{"MarketType":"1","SymbolType":"F","KindID":"1","CID":"TXF","ExpireMonth":"","RowSize":"全部","PageNo":"","SortColumn":"","AscDesc":"A"}' https://mis.taifex.com.tw/futures/api/getQuoteList
-          t -A "Mozilla/5.0" "https://www.taifex.com.tw/cht/3/futDataDown"
-          t -A "Mozilla/5.0" "https://query1.finance.yahoo.com/v8/finance/chart/TSM?range=5d&interval=1d"
+          UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131 Safari/537.36"
+          curl -s -A "$UA" --max-time 40 -d "down_type=1&commodity_id=TX&queryStartDate=2026/12/01&queryEndDate=2026/12/09" https://www.taifex.com.tw/cht/3/futDataDown -o a.csv -w "futDataDown %{http_code} %{size_download}\n"
+          iconv -f big5 -t utf8 a.csv 2>/dev/null | head -3
+          curl -s -A "$UA" --max-time 40 -d "queryStartDate=2026/12/01&queryEndDate=2026/12/09&commodityId=TXF" https://www.taifex.com.tw/cht/3/futContractsDateDown -o b.csv -w "futContractsDateDown %{http_code} %{size_download}\n"
+          iconv -f big5 -t utf8 b.csv 2>/dev/null | head -3
