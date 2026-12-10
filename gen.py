@@ -87,7 +87,8 @@ for r in rows:
                         pi=model.prob(model.fit(tr, 'y_intra', it=1500), r['f'])[0],
                         yd=r['y_day'], yi=r['y_intra'], chg=r['chg'], intra=r['intra'])
 json.dump(WF, open(WP, 'w'), indent=1)
-wk = sorted(WF); n = len(wk)
+WIN = 233  # 只顯示最近 233 個交易日（與論文回測天數相同）；每多一天就去掉最舊一天，網頁不會越拉越長
+wk = sorted(WF)[-WIN:]; n = len(wk)
 hd = sum((WF[k]['pd'] > .5) == (WF[k]['yd'] == 1) for k in wk); hi = sum((WF[k]['pi'] > .5) == (WF[k]['yi'] == 1) for k in wk)
 cf = [k for k in wk if abs(WF[k]['pd'] - .5) > .15]; hc = sum((WF[k]['pd'] > .5) == (WF[k]['yd'] == 1) for k in cf)
 dn = sum(1 - WF[k]['yd'] for k in wk); base = max(dn, n - dn)
@@ -232,7 +233,7 @@ table{{border-collapse:collapse;width:100%;background:#fff}} td,th{{border:1px s
 <p class="note">{live_hit}{iv_hit}</p>
 <table><tr><th>日期</th><th>全天上漲機率</th><th>對錯</th><th>盤中走高機率</th><th>對錯</th><th>加權開盤預估<br><small>80% 區間</small></th><th>加權實際開盤<br><small>⭕＝落在區間內</small></th><th>加權實際漲跌</th><th>預測時間</th></tr>{lg}</table>
 <h2>五、逐日回測（{int(wk[0][4:6])}/{int(wk[0][6:])} 起，共 {n} 個交易日）</h2>
-<p class="note">每一天都只用那天以前的資料算權重，等於模擬當時真的在用這個模型；每天會自動多加一天。</p>
+<p class="note">每一天都只用那天以前的資料算權重，等於模擬當時真的在用這個模型；固定只看最近 {WIN} 個交易日（與論文相同天數），每多一天新資料就去掉最舊的一天。</p>
 {wsum}
 <p class="note">各月份命中率（看模型有沒有越來越準）：</p>
 {msum}
