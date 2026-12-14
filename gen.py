@@ -197,7 +197,7 @@ iv_html = (f'加權指數開盤預估 <b style="font-size:26px">{IV["mu"]:,.0f}<
            f'80% 可能區間 <b>{IV["lo"]:,.0f}～{IV["hi"]:,.0f}</b>（±{IV["half"]:,.0f} 點）　今天不確定度：<b style="color:{LVL[IV["lvl"]]}">{IV["lvl"]}</b><br>'
            f'<small>雙輸出單層網路：一個估開盤點數、一個估今天多難猜（夜盤震幅大、量大 → 區間放寬）；論文回測 233 天，實際開盤落在 80% 區間內 82%</small>'
            if IV else '加權開盤預估：資料不足，暫無')
-night_note = '<p class="warn">⚠ 夜盤進行時段，數字僅供參考，正式預測以早上 05:30 後為準，其餘時段每 15 分鐘自動更新浮動預估。</p>'
+night_note = '<p class="warn">⚠ 目前是夜盤時段（週一～五 15:00～隔天 05:00），數字會隨夜盤約每 15 分鐘變動，僅供參考，正式預測以早上 05:30 後為準</p>'
 # 只有夜盤時段才顯示：週一～五 15:00 起，到隔天（週二～六）05:00
 in_night = (now.weekday() <= 4 and now.hour >= 15) or (1 <= now.weekday() <= 5 and now.hour < 5)
 if not in_night:
@@ -207,6 +207,26 @@ if not in_night:
     night_note = (f'<p class="warn">ⓘ 目前不是夜盤時段{rest}，夜盤時間是週一～五 15:00～隔天 05:00，'
                   f'預測用的夜盤、外資、美股資料都不會變，所以網頁每 15 分鐘重整只會更新時間，數字會維持不變，'
                   f'下次夜盤 {nxt} 開始，隔天 05:30 出下一個交易日的正式預估（遇國定假日休市另計）</p>')
+
+# 提示文字改由瀏覽器在打開當下依臺北時間判斷（雲端寫入的版本只當沒有 JavaScript 時的備用）
+sess_js = """<script>
+(function(){
+  function upd(){
+    var t = new Date(Date.now() + 8*3600*1000);
+    var wd = (t.getUTCDay() + 6) % 7, h = t.getUTCHours();
+    var night = (wd <= 4 && h >= 15) || (wd >= 1 && wd <= 5 && h < 5);
+    var el = document.getElementById('sessnote'); if (!el) return;
+    if (night) {
+      el.innerHTML = '<p class="warn">⚠ 目前是夜盤時段（週一～五 15:00～隔天 05:00），數字會隨夜盤約每 15 分鐘變動，僅供參考，正式預測以早上 05:30 後為準</p>';
+    } else {
+      var rest = ((wd == 5 && h >= 5) || wd == 6) ? '（週末休市）' : '';
+      var nxt = wd <= 4 ? '今天 15:00' : '週一 15:00';
+      el.innerHTML = '<p class="warn">ⓘ 目前不是夜盤時段' + rest + '，夜盤時間是週一～五 15:00～隔天 05:00，預測用的夜盤、外資、美股資料都不會變，所以網頁每 15 分鐘重整只會更新時間，數字會維持不變，下次夜盤 ' + nxt + ' 開始，隔天 05:30 出下一個交易日的正式預估（遇國定假日休市另計）</p>';
+    }
+  }
+  upd(); setInterval(upd, 60000);
+})();
+</script>"""
 
 page = f'''<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>台股開盤預估</title><style>
@@ -222,7 +242,7 @@ table{{border-collapse:collapse;width:100%;background:#fff}} td,th{{border:1px s
 </style></head><body>
 <h1>台股預估：{title_day}</h1>
 <div class="sub">更新時間 {now:%Y/%m/%d %H:%M}　｜　前一交易日 {prev[4:6]}/{prev[6:]} 加權收盤 {A["taiex"][prev][3]:,.2f}</div>
-{night_note}
+<div id="sessnote">{night_note}</div>
 <h2>一、開盤：大概開幾點</h2>
 <div class="gap">{ninfo}<br>
 {iv_html}
@@ -249,6 +269,7 @@ table{{border-collapse:collapse;width:100%;background:#fff}} td,th{{border:1px s
 <table><tr><th>日期</th><th>夜盤</th><th>全天上漲機率</th><th>加權實際</th><th>全天</th><th>盤中走高機率</th><th>盤中實際（收－開）</th><th>盤中</th></tr>{wrows}</table>
 <p class="note">說明：這是用公開資料做的統計參考，不是投資建議；開盤後當天的新聞和國際盤變化，模型都看不到。命中率接近 50% 的項目，代表那部分幾乎猜不準。<br>
 資料來源：期交所（夜盤、外資期貨未平倉）、證交所（加權指數、外資買賣超）、Yahoo Finance（費半、台積電 ADR、新台幣匯率）。</p>
+{sess_js}
 </body></html>'''
 open(OUT, 'w', encoding='utf8').write(page)
 print('ok', OUT, {y: (RES[y]['p'], RES[y]['bt']) for y in RES})
