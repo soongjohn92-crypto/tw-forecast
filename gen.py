@@ -200,7 +200,13 @@ iv_html = (f'加權指數開盤預估 <b style="font-size:26px">{IV["mu"]:,.0f}<
 night_note = '<p class="warn">⚠ 夜盤進行時段，數字僅供參考，正式預測以早上 05:30 後為準，其餘時段每 15 分鐘自動更新浮動預估。</p>'
 # 只有夜盤時段才顯示：週一～五 15:00 起，到隔天（週二～六）05:00
 in_night = (now.weekday() <= 4 and now.hour >= 15) or (1 <= now.weekday() <= 5 and now.hour < 5)
-if not in_night: night_note = ''
+if not in_night:
+    wd = now.weekday()
+    nxt = '今天 15:00' if wd <= 4 else '週一 15:00'
+    rest = '（週末休市）' if (wd == 5 and now.hour >= 5) or wd == 6 else ''
+    night_note = (f'<p class="warn">ⓘ 目前不是夜盤時段{rest}，夜盤時間是週一～五 15:00～隔天 05:00，'
+                  f'預測用的夜盤、外資、美股資料都不會變，所以網頁每 15 分鐘重整只會更新時間，數字會維持不變，'
+                  f'下次夜盤 {nxt} 開始，隔天 05:30 出下一個交易日的正式預估（遇國定假日休市另計）</p>')
 
 page = f'''<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>台股開盤預估</title><style>
