@@ -1,6 +1,6 @@
 # 每天跑：更新資料 → 重新回歸 → 算今天的預估 → 寫 HTML
 # python3 gen.py [輸出路徑]
-import sys, os, json, datetime as dt, urllib.request, html
+import sys, os, json, datetime as dt, urllib.request, html, re
 import fetch, model, interval
 D = model.D
 OUT = sys.argv[1] if len(sys.argv) > 1 else '/mnt/c/Users/User/Desktop/台股開盤預估(本機備份).html'
@@ -238,6 +238,20 @@ h1{{font-size:28px;margin:6px 0}} h2{{font-size:21px;border-left:6px solid #2c3e
 table{{border-collapse:collapse;width:100%;background:#fff}} td,th{{border:1px solid #ddd;padding:6px 8px;vertical-align:middle}} th{{background:#eef2f5}}
 .num{{text-align:right;white-space:nowrap}} small{{color:#666}}
 .bar{{position:relative;height:14px;background:#f0f0f0;min-width:110px}} .bar i{{position:absolute;top:0;height:14px}} .bar:after{{content:"";position:absolute;left:50%;top:-2px;height:18px;border-left:1px solid #333}}
+.rt .l{{display:none}}
+@media (max-width:700px){{
+body{{margin:10px auto;padding:0 10px}} h1{{font-size:24px}} h2{{font-size:19px}}
+.card{{min-width:0;flex-basis:100%}} .big{{font-size:40px}} .gap{{font-size:17px}}
+table.rt,.rt tbody,.rt tr,.rt td{{display:block;width:auto}} table.rt{{background:none}}
+.rt tr:first-child{{display:none}}
+.rt tr{{background:#fff;border:1px solid #ddd;border-radius:10px;margin:0 0 10px;padding:4px 12px}}
+.rt td{{border:none;border-bottom:1px dashed #e3e3e3;padding:6px 0;display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:right;white-space:normal}}
+.rt td:last-child{{border-bottom:none}}
+.rt td>.l{{display:block;flex:none;max-width:48%;text-align:left;font-weight:bold;color:#444}}
+.rt td>.v{{min-width:0}} .rt td .bar{{min-width:120px}}
+.rt td:first-child{{display:block;text-align:left;font-size:17px;border-bottom:1px solid #ddd}} .rt td:first-child>.l{{display:none}}
+table.tight{{font-size:12px}} .tight td,.tight th{{padding:4px 2px}} .tight th{{font-weight:normal}}
+}}
 .gap{{font-size:20px;background:#fff;border:1px solid #ddd;border-radius:10px;padding:12px}} .warn{{color:#b9770e}} .rel{{margin-top:10px;background:#fff8e1;border-left:5px solid #f0a500;padding:6px 10px;font-size:15px;line-height:1.7}} .note{{font-size:14px;color:#555;line-height:1.7}}
 </style></head><body>
 <h1>台股預估：{title_day}</h1>
@@ -266,10 +280,27 @@ table{{border-collapse:collapse;width:100%;background:#fff}} td,th{{border:1px s
 <p class="note">各月份命中率（看模型有沒有越來越準）：</p>
 {msum}
 {nnote}
-<table><tr><th>日期</th><th>夜盤</th><th>全天上漲機率</th><th>加權實際</th><th>全天</th><th>盤中走高機率</th><th>盤中實際（收－開）</th><th>盤中</th></tr>{wrows}</table>
+<table class="tight"><tr><th>日期</th><th>夜盤</th><th>全天上漲機率</th><th>加權實際</th><th>全天</th><th>盤中走高機率</th><th>盤中實際（收－開）</th><th>盤中</th></tr>{wrows}</table>
 <p class="note">說明：這是用公開資料做的統計參考，不是投資建議；開盤後當天的新聞和國際盤變化，模型都看不到。命中率接近 50% 的項目，代表那部分幾乎猜不準。<br>
 資料來源：期交所（夜盤、外資期貨未平倉）、證交所（加權指數、外資買賣超）、Yahoo Finance（費半、台積電 ADR、新台幣匯率）。</p>
 {sess_js}
 </body></html>'''
+def _mobile(m):
+    # 手機版：表格改成一列一張卡片，每格前面加上欄位名稱
+    t = m.group(0)
+    if t.startswith('<table class="tight"'):
+        return t
+    rows = re.findall(r'<tr>.*?</tr>', t, re.S)
+    heads = re.findall(r'<th>(.*?)</th>', rows[0], re.S)
+    out = [rows[0]]
+    for r in rows[1:]:
+        k = [0]
+        def lab(mm):
+            i = k[0]; k[0] += 1
+            h = heads[i] if i < len(heads) else ''
+            return f'{mm.group(1)}<span class="l">{h}</span><span class="v">{mm.group(2)}</span></td>'
+        out.append(re.sub(r'(<td[^>]*>)(.*?)</td>', lab, r, flags=re.S))
+    return '<table class="rt">' + ''.join(out) + '</table>'
+page = re.sub(r'<table[^>]*>.*?</table>', _mobile, page, flags=re.S)
 open(OUT, 'w', encoding='utf8').write(page)
 print('ok', OUT, {y: (RES[y]['p'], RES[y]['bt']) for y in RES})
