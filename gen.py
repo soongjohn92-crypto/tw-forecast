@@ -152,9 +152,12 @@ def bucket(p):
 bh = {i: [] for i in range(len(BK))}
 for k in wk: bh[bucket(WF[k]['pd'])].append((WF[k]['pd'] > .5) == (WF[k]['yd'] == 1))
 brate = {i: (sum(v) / len(v) * 100 if v else None, len(v)) for i, v in bh.items()}
-guide = ('<div class="rel" style="margin-top:12px">⚠ 提醒：先看大數字離 50% 多遠，越極端越可信；<b>接近 50%（45%～55%）時當作沒有預測</b>，不用看震幅或夜盤平不平。<br>'
-         + ''.join(f'{BK[i][1]}：過去 {brate[i][1]} 天命中 {brate[i][0]:.0f}%（{BK[i][2]}）<br>' for i in range(len(BK)) if brate[i][0] is not None) + '</div>')
-cards = ''
+guide = ('<div class="rel how"><b>ⓘ 怎麼看</b><br>'
+         '① <b>開盤點數</b>：加權開盤平均只反映夜盤漲跌的約四成（09:00 很多股票還沒成交，仍用前一天收盤價算），<b>不要用「夜盤漲多少就開多少」估</b>；夜盤漲的日子，約 88% 盤中最高價會摸到夜盤換算價。<br>'
+         '② <b>上漲機率</b>：先看離 50% 多遠，越極端越可信，<b>45%～55% 當作沒有預測</b>：<br>'
+         + ''.join(f'　・{BK[i][1]}：過去 {brate[i][1]} 天命中 {brate[i][0]:.0f}%（{BK[i][2]}）<br>' for i in range(len(BK)) if brate[i][0] is not None)
+         + '③ <b>盤中</b>（收盤比開盤）歷來猜不準，只當參考。</div>')
+cards = ''; btnote = ''
 for y, name, desc in [('y_day', '全天', '收盤比前一天收盤高還是低'), ('y_intra', '盤中', '開盤之後一路走高還是走低（收盤 vs 開盤）')]:
     R = RES[y]; v, col = verdict(R['p']); bt = R['bt']
     rel = '<div class="rel">盤中這一項歷來猜不準，只當參考</div>'
@@ -164,8 +167,9 @@ for y, name, desc in [('y_day', '全天', '收盤比前一天收盤高還是低'
     pct = f"{R['p']*100:.0f}%" if R['p'] is not None else '—'
     cards += f'''<div class="card"><div class="lab">{name}：{desc}</div>
 <div class="big" style="color:{col}"><span>上漲機率 </span>{pct}</div><div class="vd" style="background:{col}">{v}</div>
-{rel}<div class="bt">回測：{bt["test_from"][4:6]}/{bt["test_from"][6:]}–{bt["test_to"][4:6]}/{bt["test_to"][6:]} 共 {bt["n_test"]} 天，命中 <b>{bt["acc"]*100:.0f}%</b>（亂猜或一律猜多約 {bt["base"]*100:.0f}%）；
-機率離 50% 超過 15 個百分點的 {bt["conf_n"]} 天，命中 <b>{(bt["conf_acc"] or 0)*100:.0f}%</b></div></div>'''
+{rel}</div>'''
+    btnote += (f'{name}：{bt["test_from"][4:6]}/{bt["test_from"][6:]}–{bt["test_to"][4:6]}/{bt["test_to"][6:]} 共 {bt["n_test"]} 天，命中 <b>{bt["acc"]*100:.0f}%</b>（亂猜或一律猜多約 {bt["base"]*100:.0f}%）；'
+               f'機率離 50% 超過 15 個百分點的 {bt["conf_n"]} 天，命中 <b>{(bt["conf_acc"] or 0)*100:.0f}%</b><br>')
 
 trs = ''
 for k, nm, ds in model.FEATS:
@@ -193,10 +197,10 @@ ninfo = (f'{esc(N["name"])} 夜盤：開 {N["o"]:,.0f}　高 {N["h"]:,.0f}　低
          f'（參考價 {N["ref"]:,.0f}，{N["c"]-N["ref"]:+,.0f} 點）　量 {N["vol"]:,.0f} 口　資料時間 {N["time"][:2]}:{N["time"][2:4]}'
          if N else '夜盤資料抓不到')
 LVL = {'平靜': '#1e8449', '一般': '#b9770e', '震盪': '#c0392b'}
-iv_html = (f'加權指數開盤預估 <b style="font-size:26px">{IV["mu"]:,.0f}</b> 點（{IV["mu"]-A["taiex"][prev][3]:+,.0f} 點）<br>'
-           f'80% 可能區間 <b>{IV["lo"]:,.0f}～{IV["hi"]:,.0f}</b>（±{IV["half"]:,.0f} 點）　今天不確定度：<b style="color:{LVL[IV["lvl"]]}">{IV["lvl"]}</b><br>'
-           f'<small>雙輸出單層網路：一個估開盤點數、一個估今天多難猜（夜盤震幅大、量大 → 區間放寬）；論文回測 233 天，實際開盤落在 80% 區間內 82%</small>'
+iv_html = (f'<div class="lab">加權指數開盤預估</div><div class="big2">{IV["mu"]:,.0f}<span> 點（{IV["mu"]-A["taiex"][prev][3]:+,.0f}）</span></div>'
+           f'<div>80% 可能區間 <b>{IV["lo"]:,.0f}～{IV["hi"]:,.0f}</b></div><div>不確定度：<b style="color:{LVL[IV["lvl"]]}">{IV["lvl"]}</b></div>'
            if IV else '加權開盤預估：資料不足，暫無')
+iv_detail = (f'雙輸出單層網路：一個估開盤點數、一個估今天多難猜（夜盤震幅大、量大 → 區間放寬）；論文回測 233 天，實際開盤落在 80% 區間內 82%；今天區間 ±{IV["half"]:,.0f} 點' if IV else '')
 night_note = '<p class="warn">⚠ 目前是夜盤時段（週一～五 15:00～隔天 05:00），數字會隨夜盤約每 15 分鐘變動，僅供參考，正式預測以早上 05:30 後為準</p>'
 # 只有夜盤時段才顯示：週一～五 15:00 起，到隔天（週二～六）05:00
 in_night = (now.weekday() <= 4 and now.hour >= 15) or (1 <= now.weekday() <= 5 and now.hour < 5)
@@ -250,32 +254,42 @@ table.rt,.rt tbody,.rt tr,.rt td{{display:block;width:auto}} table.rt{{backgroun
 .rt td>.l{{display:block;flex:none;max-width:48%;text-align:left;font-weight:bold;color:#444}}
 .rt td>.v{{min-width:0}} .rt td .bar{{min-width:120px}}
 .rt td:first-child{{display:block;text-align:left;font-size:17px;border-bottom:1px solid #ddd}} .rt td:first-child>.l{{display:none}}
+.tabs a{{padding:6px 7px;font-size:14px}} .tabs{{gap:3px;flex-wrap:nowrap}} .big2{{font-size:34px}} .how{{font-size:15px}}
 table.tight{{font-size:12px}} .tight td,.tight th{{padding:4px 2px}} .tight th{{font-weight:normal}}
 }}
+.tabs{{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0 4px;border-bottom:2px solid #2c3e50}} .tabs a{{padding:6px 16px;border:1px solid #2c3e50;border-bottom:none;border-radius:8px 8px 0 0;color:#2c3e50;text-decoration:none;font-weight:bold;cursor:pointer;background:#fff}} .tabs a.on{{background:#2c3e50;color:#fff}}
+.big2{{font-size:40px;font-weight:bold;margin:6px 0;color:#1f3a5f}} .big2 span{{font-size:16px;color:#555;font-weight:normal}}
+.how{{margin-top:14px}} .row .card{{min-width:240px}}
 .gap{{font-size:20px;background:#fff;border:1px solid #ddd;border-radius:10px;padding:12px}} .warn{{color:#b9770e}} .rel{{margin-top:10px;background:#fff8e1;border-left:5px solid #f0a500;padding:6px 10px;font-size:15px;line-height:1.7}} .note{{font-size:14px;color:#555;line-height:1.7}}
 </style></head><body>
 <h1>台股預估：{title_day}</h1>
 <div class="sub">更新時間 {now:%Y/%m/%d %H:%M}　｜　前一交易日 {prev[4:6]}/{prev[6:]} 加權收盤 {A["taiex"][prev][3]:,.2f}</div>
 <div id="sessnote">{night_note}</div>
-<h2>一、開盤：大概開幾點</h2>
-<div class="gap">{ninfo}<br>
-{iv_html}
+<div class="tabs"><a data-t="t1">今日預估</a><a data-t="t2">線索分數</a><a data-t="t3">預測紀錄</a><a data-t="t4">逐日回測</a></div>
+<div class="tp" id="p-t1">
+<div class="row"><div class="card">{iv_html}</div>{cards}</div>
+{guide}
+</div>
+<div class="tp" id="p-t2">
+<h2>夜盤與開盤細節</h2>
+<div class="gap">{ninfo}<br><small>{iv_detail}</small>
 <div style="margin-top:8px">台指期日盤開盤約 <b>{(f"{gap_pts:+,.0f} 點（{F['night']:+.2f}%）" if gap_pts is not None else "—")}</b>
 <small>（期貨幾乎照夜盤開：夜盤漲跌和台指期開盤跳空的相關係數 {gap_corr:.2f}）</small></div></div>
-<div class="rel">⚠ 加權指數開盤平均只反映夜盤漲跌的約四成（09:00 很多股票還沒成交，仍用前一天收盤價算），所以<b>不要用「夜盤漲多少就開多少」估加權開盤</b>，那樣誤差最大；夜盤漲的日子，盤中通常會補上（約 88% 的日子最高價摸到夜盤換算價）。</div>
-<h2>二、開盤後：走高還是走低</h2>
-<div class="row">{cards}</div>
-{guide}
-<h2>三、各線索今天的分數</h2>
+<h2>各線索今天的分數</h2>
 <table><tr><th>線索</th><th>今天數值</th><th>對「全天」的推力</th><th>對「盤中」的推力</th><th>全天權重</th><th>單獨命中</th></tr>{trs}</table>
 <p class="note">推力：紅色往右＝推向上漲，綠色往左＝推向下跌，長度＝這個線索今天的影響力（＝權重 ×〔今天數值跟平常差多少〕）。<br>
 權重：用 {rows[0]["day"][:4]}/{rows[0]["day"][4:6]} 到 {rows[-1]["day"][:4]}/{rows[-1]["day"][4:6]} 共 {len(rows)} 個交易日做邏輯迴歸，每次更新都用全部資料重算，資料越多越可靠。<br>
 單獨命中：只看這一個線索的正負號猜全天漲跌，過去猜對的比例（50% 就等於沒用）。</p>
-<h2>四、預測紀錄（對答案）</h2>
+</div>
+<div class="tp" id="p-t3">
+<h2>預測紀錄（對答案）</h2>
 <p class="note">{live_hit}{iv_hit}</p>
 <table><tr><th>日期</th><th>全天上漲機率</th><th>對錯</th><th>盤中走高機率</th><th>對錯</th><th>加權開盤預估<br><small>80% 區間</small></th><th>加權實際開盤<br><small>⭕＝落在區間內</small></th><th>加權實際漲跌</th><th>預測時間</th></tr>{lg}</table>
-<h2>五、逐日回測（{int(wk[0][4:6])}/{int(wk[0][6:])} 起，共 {n} 個交易日）</h2>
+</div>
+<div class="tp" id="p-t4">
+<h2>逐日回測（{int(wk[0][4:6])}/{int(wk[0][6:])} 起，共 {n} 個交易日）</h2>
 <p class="note">每一天都只用那天以前的資料算權重，等於模擬當時真的在用這個模型；固定只看最近 {WIN} 個交易日（與論文相同天數），每多一天新資料就去掉最舊的一天。</p>
+<p class="note">模型自己的保留期回測：<br>{btnote}</p>
 {wsum}
 <p class="note">各月份命中率（看模型有沒有越來越準）：</p>
 {msum}
@@ -283,6 +297,19 @@ table.tight{{font-size:12px}} .tight td,.tight th{{padding:4px 2px}} .tight th{{
 <table class="tight"><tr><th>日期</th><th>夜盤</th><th>全天上漲機率</th><th>加權實際</th><th>全天</th><th>盤中走高機率</th><th>盤中實際（收－開）</th><th>盤中</th></tr>{wrows}</table>
 <p class="note">說明：這是用公開資料做的統計參考，不是投資建議；開盤後當天的新聞和國際盤變化，模型都看不到。命中率接近 50% 的項目，代表那部分幾乎猜不準。<br>
 資料來源：期交所（夜盤、外資期貨未平倉）、證交所（加權指數、外資買賣超）、Yahoo Finance（費半、台積電 ADR、新台幣匯率）。</p>
+</div>
+<script>
+(function(){{
+  var as = document.querySelectorAll('.tabs a');
+  function sh(){{
+    var t = (location.hash || '#t1').slice(1); if (!document.getElementById('p-' + t)) t = 't1';
+    document.querySelectorAll('.tp').forEach(function(d){{ d.style.display = d.id == 'p-' + t ? 'block' : 'none'; }});
+    as.forEach(function(a){{ a.className = a.getAttribute('data-t') == t ? 'on' : ''; }});
+  }}
+  as.forEach(function(a){{ a.href = '#' + a.getAttribute('data-t'); a.onclick = function(e){{ e.preventDefault(); history.replaceState(null, '', '#' + a.getAttribute('data-t')); sh(); window.scrollTo(0, 0); }}; }});
+  window.addEventListener('hashchange', sh); sh();
+}})();
+</script>
 {sess_js}
 </body></html>'''
 def _mobile(m):
