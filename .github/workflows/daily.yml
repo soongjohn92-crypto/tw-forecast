@@ -26,6 +26,7 @@ jobs:
           mkdir -p _site
           python3 gen.py _site/index.html
           touch _site/.nojekyll
+          if [ -f news.html ]; then cp news.html _site/news.html; fi   # 消息速報（由使用者電腦每 15 分鐘上傳）
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
