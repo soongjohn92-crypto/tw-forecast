@@ -265,7 +265,7 @@ table.tight{{font-size:12px}} .tight td,.tight th{{padding:4px 2px}} .tight th{{
 <h1>台股預估：{title_day}</h1>
 <div class="sub">更新時間 {now:%Y/%m/%d %H:%M}　｜　前一交易日 {prev[4:6]}/{prev[6:]} 加權收盤 {A["taiex"][prev][3]:,.2f}</div>
 <div id="sessnote">{night_note}</div>
-<div class="tabs"><a data-t="t1">開盤預估</a><a href="news.html">消息速報</a><a data-t="t2">線索分數</a><a data-t="t3">預測紀錄</a><a data-t="t4">逐日回測</a></div>
+<div class="tabs"><a data-t="t1">開盤預估</a><a data-t="t2">線索分數</a><a href="news.html">消息速報</a><a data-t="t3">預測紀錄</a><a data-t="t4">逐日回測</a></div>
 <div class="tp" id="p-t1">
 <div class="row"><div class="card">{iv_html}</div>{cards}</div>
 {guide}
