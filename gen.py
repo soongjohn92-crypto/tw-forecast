@@ -254,7 +254,7 @@ table.rt,.rt tbody,.rt tr,.rt td{{display:block;width:auto}} table.rt{{backgroun
 .rt td>.l{{display:block;flex:none;max-width:48%;text-align:left;font-weight:bold;color:#444}}
 .rt td>.v{{min-width:0}} .rt td .bar{{min-width:120px}}
 .rt td:first-child{{display:block;text-align:left;font-size:17px;border-bottom:1px solid #ddd}} .rt td:first-child>.l{{display:none}}
-.tabs a{{padding:5px 4px;font-size:13px;flex:1;text-align:center}} .tabs{{gap:2px;flex-wrap:nowrap}} .big2{{font-size:34px}} .how{{font-size:15px}}
+.tabs a{{padding:6px 1px;font-size:13px;flex:1;text-align:center;white-space:nowrap;letter-spacing:-0.5px}} .tabs{{gap:2px;flex-wrap:nowrap}} .big2{{font-size:34px}} .how{{font-size:15px}}
 table.tight{{font-size:12px}} .tight td,.tight th{{padding:4px 2px}} .tight th{{font-weight:normal}}
 }}
 .tabs{{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0 4px;border-bottom:2px solid #2c3e50}} .tabs a{{padding:6px 16px;border:1px solid #2c3e50;border-bottom:none;border-radius:8px 8px 0 0;color:#2c3e50;text-decoration:none;font-weight:bold;cursor:pointer;background:#fff}} .tabs a.on{{background:#2c3e50;color:#fff}}
