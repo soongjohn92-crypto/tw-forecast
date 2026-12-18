@@ -156,11 +156,11 @@ guide = ('<div class="rel how"><b>ⓘ 怎麼看</b><br>'
          '① <b>開盤點數</b>：加權開盤平均只反映夜盤漲跌的約四成（09:00 很多股票還沒成交，仍用前一天收盤價算），<b>不要用「夜盤漲多少就開多少」估</b>；夜盤漲的日子，約 88% 盤中最高價會摸到夜盤換算價。<br>'
          '② <b>上漲機率</b>：先看離 50% 多遠，越極端越可信，<b>45%～55% 當作沒有預測</b>：<br>'
          + ''.join(f'　・{BK[i][1]}：過去 {brate[i][1]} 天命中 {brate[i][0]:.0f}%（{BK[i][2]}）<br>' for i in range(len(BK)) if brate[i][0] is not None)
-         + '③ <b>盤中</b>（收盤比開盤）歷來猜不準，只當參考。</div>')
+         + '③ <b>盤中</b>（收盤比開盤）歷來猜不準，盤中走勢請參考 <a href="news.html">消息速報</a>。</div>')
 cards = ''; btnote = ''
 for y, name, desc in [('y_day', '全天', '收盤比前一天收盤高還是低'), ('y_intra', '盤中', '開盤之後一路走高還是走低（收盤 vs 開盤）')]:
     R = RES[y]; v, col = verdict(R['p']); bt = R['bt']
-    rel = '<div class="rel">盤中這一項歷來猜不準，只當參考</div>'
+    rel = '<div class="rel">盤中這一項歷來猜不準，盤中走勢建議看 <a href="news.html"><b>消息速報</b></a> 的 Claude 解讀和全天波動範圍</div>'
     if y == 'y_day' and R['p'] is not None:
         bi = bucket(R['p']); rr, rn = brate[bi]
         rel = f'<div class="rel">今天可信度：<b>{BK[bi][2]}</b>（過去機率落在 {BK[bi][1]} 的 {rn} 天，命中 {rr:.0f}%）</div>' if rr is not None else ''
@@ -265,7 +265,7 @@ table.tight{{font-size:12px}} .tight td,.tight th{{padding:4px 2px}} .tight th{{
 <h1>台股預估：{title_day}</h1>
 <div class="sub">更新時間 {now:%Y/%m/%d %H:%M}　｜　前一交易日 {prev[4:6]}/{prev[6:]} 加權收盤 {A["taiex"][prev][3]:,.2f}</div>
 <div id="sessnote">{night_note}</div>
-<div class="tabs"><a data-t="t1">今日預估</a><a href="news.html">消息速報</a><a data-t="t2">線索分數</a><a data-t="t3">預測紀錄</a><a data-t="t4">逐日回測</a></div>
+<div class="tabs"><a data-t="t1">開盤預估</a><a href="news.html">消息速報</a><a data-t="t2">線索分數</a><a data-t="t3">預測紀錄</a><a data-t="t4">逐日回測</a></div>
 <div class="tp" id="p-t1">
 <div class="row"><div class="card">{iv_html}</div>{cards}</div>
 {guide}
