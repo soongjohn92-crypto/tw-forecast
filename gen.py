@@ -254,7 +254,7 @@ table.rt,.rt tbody,.rt tr,.rt td{{display:block;width:auto}} table.rt{{backgroun
 .rt td>.l{{display:block;flex:none;max-width:48%;text-align:left;font-weight:bold;color:#444}}
 .rt td>.v{{min-width:0}} .rt td .bar{{min-width:120px}}
 .rt td:first-child{{display:block;text-align:left;font-size:17px;border-bottom:1px solid #ddd}} .rt td:first-child>.l{{display:none}}
-.tabs a{{padding:6px 7px;font-size:14px}} .tabs{{gap:3px;flex-wrap:nowrap}} .big2{{font-size:34px}} .how{{font-size:15px}}
+.tabs a{{padding:5px 4px;font-size:13px;flex:1;text-align:center}} .tabs{{gap:2px;flex-wrap:nowrap}} .big2{{font-size:34px}} .how{{font-size:15px}}
 table.tight{{font-size:12px}} .tight td,.tight th{{padding:4px 2px}} .tight th{{font-weight:normal}}
 }}
 .tabs{{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0 4px;border-bottom:2px solid #2c3e50}} .tabs a{{padding:6px 16px;border:1px solid #2c3e50;border-bottom:none;border-radius:8px 8px 0 0;color:#2c3e50;text-decoration:none;font-weight:bold;cursor:pointer;background:#fff}} .tabs a.on{{background:#2c3e50;color:#fff}}
@@ -265,7 +265,7 @@ table.tight{{font-size:12px}} .tight td,.tight th{{padding:4px 2px}} .tight th{{
 <h1>台股預估：{title_day}</h1>
 <div class="sub">更新時間 {now:%Y/%m/%d %H:%M}　｜　前一交易日 {prev[4:6]}/{prev[6:]} 加權收盤 {A["taiex"][prev][3]:,.2f}</div>
 <div id="sessnote">{night_note}</div>
-<div class="tabs"><a data-t="t1">今日預估</a><a data-t="t2">線索分數</a><a data-t="t3">預測紀錄</a><a data-t="t4">逐日回測</a></div>
+<div class="tabs"><a data-t="t1">今日預估</a><a href="news.html">消息速報</a><a data-t="t2">線索分數</a><a data-t="t3">預測紀錄</a><a data-t="t4">逐日回測</a></div>
 <div class="tp" id="p-t1">
 <div class="row"><div class="card">{iv_html}</div>{cards}</div>
 {guide}
@@ -300,7 +300,7 @@ table.tight{{font-size:12px}} .tight td,.tight th{{padding:4px 2px}} .tight th{{
 </div>
 <script>
 (function(){{
-  var as = document.querySelectorAll('.tabs a');
+  var as = document.querySelectorAll('.tabs a[data-t]');
   function sh(){{
     var t = (location.hash || '#t1').slice(1); if (!document.getElementById('p-' + t)) t = 't1';
     document.querySelectorAll('.tp').forEach(function(d){{ d.style.display = d.id == 'p-' + t ? 'block' : 'none'; }});
