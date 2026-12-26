@@ -9,14 +9,20 @@ def get(url, data=None, enc='utf8'):
         try:
             return urllib.request.urlopen(req, timeout=40).read().decode(enc, 'ignore')
         except Exception as e:
+            if getattr(e, 'code', 0) == 403: break  # 對方拒絕就不重試
             time.sleep(3)
     raise RuntimeError(url)
 
+STALE = []
 def cache(name, fn, refresh=False):
     p = os.path.join(D, name)
     if os.path.exists(p) and not refresh:
         return json.load(open(p))
-    v = fn(); json.dump(v, open(p, 'w'), ensure_ascii=False); return v
+    try: v = fn()
+    except Exception as e:  # 來源網站暫時抓不到：沿用上次存的，網頁照常更新
+        STALE.append(name); print('抓不到，沿用舊資料', name, e)
+        return json.load(open(p)) if os.path.exists(p) else {}
+    json.dump(v, open(p, 'w'), ensure_ascii=False); time.sleep(1.5); return v
 
 def months(a, b):
     y, m = a.year, a.month
@@ -60,7 +66,7 @@ def oi_month(y, m):  # 外資台指期未平倉淨額
     return out
 
 def foreign_day(k):  # 外資現貨買賣超（億元）
-    j = json.loads(get(f'https://www.twse.com.tw/rwd/zh/fund/BFI82U?date={k}&type=day&response=json'))
+    j = json.loads(get(f'https://www.twse.com.tw/rwd/zh/fund/BFI82U?dayDate={k}&type=day&response=json'))
     for r in j.get('data', []):
         if r[0].startswith('外資及陸資'):
             return round(int(r[3].replace(',', '')) / 1e8, 2)
@@ -81,9 +87,9 @@ def main(a, b, refresh_recent=True):
     tx, fu, oi = {}, {}, {}
     for y, m in months(a, b):
         rf = refresh_recent and dt.date(y + (m == 12), m % 12 + 1, 1) > today - dt.timedelta(days=40)
-        tx.update(cache(f'taiex_{y}{m:02d}.json', lambda: taiex_month(y, m), rf)); time.sleep(1.5)
-        fu.update(cache(f'fut_{y}{m:02d}.json', lambda: fut_month(y, m), rf)); time.sleep(1)
-        oi.update(cache(f'oi_{y}{m:02d}.json', lambda: oi_month(y, m), rf)); time.sleep(1)
+        tx.update(cache(f'taiex_{y}{m:02d}.json', lambda: taiex_month(y, m), rf))
+        fu.update(cache(f'fut_{y}{m:02d}.json', lambda: fut_month(y, m), rf))
+        oi.update(cache(f'oi_{y}{m:02d}.json', lambda: oi_month(y, m), rf))
     fp = os.path.join(D, 'foreign.json'); fr = json.load(open(fp)) if os.path.exists(fp) else {}
     for k in sorted(tx):
         if k not in fr or fr[k] is None:
