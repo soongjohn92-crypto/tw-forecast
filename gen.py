@@ -205,6 +205,10 @@ ninfo = (f'{esc(N["name"])} 夜盤：開 {N["o"]:,.0f}　高 {N["h"]:,.0f}　低
 LVL = {'平靜': '#1e8449', '一般': '#b9770e', '震盪': '#c0392b'}
 iv_html = (f'<div class="lab">加權指數開盤預估</div><div class="big2">{IV["mu"]:,.0f}<span> 點（{IV["mu"]-A["taiex"][prev][3]:+,.0f}）</span></div>'
            f'<div>80% 可能區間 <b>{IV["lo"]:,.0f}～{IV["hi"]:,.0f}</b></div><div>不確定度：<b style="color:{LVL[IV["lvl"]]}">{IV["lvl"]}</b></div>'
+           f'<div class="rel"><b>比的是：09:00 開盤 和 前一個交易日收盤</b>，括號是差幾點，{"這次估開低" if IV["mu"] < A["taiex"][prev][3] else "這次估開高"}<br>'
+           '<b>不確定度分三級</b>（看夜盤震幅和成交量）：<br>'
+           '・<b style="color:#1e8449">平靜</b>：好猜，誤差範圍約 ±160 點<br>・<b style="color:#b9770e">一般</b>：約 ±250 點<br>・<b style="color:#c0392b">震盪</b>：難猜，約 ±510 點<br>'
+           '（過去 233 天的平均，實際開盤約 8 成落在區間內）</div>'
            if IV else '加權開盤預估：期交所網站暫時抓不到夜盤資料，暫無')
 iv_detail = (f'雙輸出單層網路：一個估開盤點數、一個估今天多難猜（夜盤震幅大、量大 → 區間放寬）；論文回測 233 天，實際開盤落在 80% 區間內 82%；今天區間 ±{IV["half"]:,.0f} 點' if IV else '')
 night_note = '<p class="warn">⚠ 目前是夜盤時段（交易日 15:00～隔天 05:00），數字會隨夜盤約每 15 分鐘變動，僅供參考，正式預測以早上 05:30 後為準</p>'
