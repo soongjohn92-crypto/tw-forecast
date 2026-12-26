@@ -27,7 +27,7 @@ def features(k, prev, prev2, A, US, night=None):
     ref = g['c'] if n.get('mon') == g.get('mon') or 'mon' not in n else n.get('ref', g['c'])
     f['night'] = (n['c'] / ref - 1) * 100
     f['npos'] = ((n['c'] - n['l']) / (n['h'] - n['l']) - 0.5) if n['h'] > n['l'] else 0
-    fr = A['foreign'].get(prev); f['frn'] = fr if fr is not None else 0
+    fr = A['foreign'].get(prev); f['frn'] = 0  # 2026-12-26 暫停採用：歷史資料抓錯日期，重抓驗證後再恢復
     oi = A['oi']; f['doi'] = (oi[prev] - oi[prev2]) if prev in oi and prev2 in oi else 0
     t = last_before(US['TWD=X'], k + 'x'); f['twd'] = -t[0] if t else 0   # 美元兌台幣跌＝台幣升
     s = last_before(US['^SOX'], k); f['sox'] = s[0] if s else 0
