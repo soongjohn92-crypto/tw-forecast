@@ -134,7 +134,7 @@ import statistics
 gap_corr = statistics.correlation([r['f']['night'] for r in rows], [r['gap'] for r in rows])
 def esc(s): return html.escape(str(s))
 def fmt(k, v):
-    return {'night': f'{v:+.2f}%', 'npos': f'{v+0.5:.0%} 位置', 'frn': '暫停採用', 'doi': f'{v:+,.0f} 口',
+    return {'night': f'{v:+.2f}%', 'npos': f'{v+0.5:.0%} 位置', 'frn': f'{v:+,.0f} 億', 'doi': f'{v:+,.0f} 口',
             'twd': f'{v:+.2f}%', 'sox': f'{v:+.2f}%', 'tsm': f'{v:+.2f}%'}[k]
 def verdict(p):
     if p is None: return ('資料不足', '#888')
