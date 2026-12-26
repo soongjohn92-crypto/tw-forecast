@@ -1,7 +1,7 @@
 # 每天跑：更新資料 → 重新回歸 → 算今天的預估 → 寫 HTML
 # python3 gen.py [輸出路徑]
 import sys, os, json, datetime as dt, urllib.request, html, re
-import fetch, model, interval
+import fetch, model, interval, closed_days
 D = model.D
 OUT = sys.argv[1] if len(sys.argv) > 1 else '/mnt/c/Users/User/Desktop/台股開盤預估(本機備份).html'
 now = dt.datetime.utcnow() + dt.timedelta(hours=8)
@@ -26,18 +26,23 @@ def live_night():
 
 days = sorted(k for k in A['taiex'])
 tk = today.strftime('%Y%m%d')
-# 要預測的交易日：今天 13:30 前且今天還沒收盤 → 今天；否則 → 下一個平日
-if now.hour * 60 + now.minute < 13 * 60 + 30 and today.weekday() < 5:
+# 要預測的交易日：今天是交易日且 13:30 前 → 今天；否則 → 下一個交易日（跳過週末和國定假日）
+if now.hour * 60 + now.minute < 13 * 60 + 30 and closed_days.is_open(today):
     target = today
 else:
-    target = today + dt.timedelta(days=1)
-    while target.weekday() >= 5: target += dt.timedelta(days=1)
+    target = closed_days.next_open(today)
 tg = target.strftime('%Y%m%d')
+NP = os.path.join(D, 'night_last.json')
 past = [k for k in days if k < tg]; prev, prev2 = past[-1], past[-2]
 try:
     N = live_night(); night_ok = True
+    json.dump(dict(N, sess=str(closed_days.last_session(now))), open(NP, 'w'), ensure_ascii=False)
 except Exception as e:
-    N = None; night_ok = False
+    # 期交所抓不到：同一場夜盤有存過就沿用；只有收盤前後那筆（04:40 以後）才算進預測紀錄
+    N = json.load(open(NP)) if os.path.exists(NP) else None
+    if N and N.pop('sess') != str(closed_days.last_session(now)): N = None
+    if N: N['stale'] = True
+    night_ok = bool(N) and '0440' <= N['time'][:4] <= '0500'
 night = dict(N, mon=None) if N else None
 if night: night.pop('mon')
 F = model.features(tg, prev, prev2, A, US, night=dict(night, ref=night['ref']) if night else None)
@@ -129,7 +134,7 @@ import statistics
 gap_corr = statistics.correlation([r['f']['night'] for r in rows], [r['gap'] for r in rows])
 def esc(s): return html.escape(str(s))
 def fmt(k, v):
-    return {'night': f'{v:+.2f}%', 'npos': f'{v+0.5:.0%} 位置', 'frn': f'{v:+,.0f} 億', 'doi': f'{v:+,.0f} 口',
+    return {'night': f'{v:+.2f}%', 'npos': f'{v+0.5:.0%} 位置', 'frn': '暫停採用', 'doi': f'{v:+,.0f} 口',
             'twd': f'{v:+.2f}%', 'sox': f'{v:+.2f}%', 'tsm': f'{v:+.2f}%'}[k]
 def verdict(p):
     if p is None: return ('資料不足', '#888')
@@ -180,7 +185,7 @@ for k, nm, ds in model.FEATS:
     trs += f'<tr><td><b>{nm}</b><br><small>{ds}</small></td><td class="num">{fmt(k, v) if v is not None else "—"}</td><td>{bar(c1)}</td><td>{bar(c2)}</td><td class="num">{w1:+.2f}</td><td class="num">{(h1 or 0)*100:.0f}%</td></tr>'
 
 lg = ''
-for k in sorted(LOG, reverse=True)[:15]:
+for k in [k for k in sorted(LOG, reverse=True) if closed_days.is_open(dt.datetime.strptime(k, '%Y%m%d').date())][:15]:
     e = LOG[k]; ok = lambda p, a: '' if a is None or p is None else ('⭕' if (p > .5) == a else '❌')
     lg += (f'<tr><td>{k[4:6]}/{k[6:]}</td><td class="num">{e.get("p_day", 0)*100:.0f}%</td><td>{ok(e.get("p_day"), e.get("act_day"))}</td>'
            f'<td class="num">{e.get("p_intra", 0)*100:.0f}%</td><td>{ok(e.get("p_intra"), e.get("act_intra"))}</td>'
@@ -195,37 +200,36 @@ live_hit = (f'正式預測已對答案 {len(done)} 天，全天命中 {sum((e["p
 
 ninfo = (f'{esc(N["name"])} 夜盤：開 {N["o"]:,.0f}　高 {N["h"]:,.0f}　低 {N["l"]:,.0f}　現 {N["c"]:,.0f}　'
          f'（參考價 {N["ref"]:,.0f}，{N["c"]-N["ref"]:+,.0f} 點）　量 {N["vol"]:,.0f} 口　資料時間 {N["time"][:2]}:{N["time"][2:4]}'
-         if N else '夜盤資料抓不到')
+         + ('（期交所網站暫時抓不到，沿用這一場最後存到的資料）' if N.get('stale') else '')
+         if N else '期交所網站暫時抓不到夜盤資料，恢復後會自動更新')
 LVL = {'平靜': '#1e8449', '一般': '#b9770e', '震盪': '#c0392b'}
 iv_html = (f'<div class="lab">加權指數開盤預估</div><div class="big2">{IV["mu"]:,.0f}<span> 點（{IV["mu"]-A["taiex"][prev][3]:+,.0f}）</span></div>'
            f'<div>80% 可能區間 <b>{IV["lo"]:,.0f}～{IV["hi"]:,.0f}</b></div><div>不確定度：<b style="color:{LVL[IV["lvl"]]}">{IV["lvl"]}</b></div>'
-           if IV else '加權開盤預估：資料不足，暫無')
+           if IV else '加權開盤預估：期交所網站暫時抓不到夜盤資料，暫無')
 iv_detail = (f'雙輸出單層網路：一個估開盤點數、一個估今天多難猜（夜盤震幅大、量大 → 區間放寬）；論文回測 233 天，實際開盤落在 80% 區間內 82%；今天區間 ±{IV["half"]:,.0f} 點' if IV else '')
-night_note = '<p class="warn">⚠ 目前是夜盤時段（週一～五 15:00～隔天 05:00），數字會隨夜盤約每 15 分鐘變動，僅供參考，正式預測以早上 05:30 後為準</p>'
-# 只有夜盤時段才顯示：週一～五 15:00 起，到隔天（週二～六）05:00
-in_night = (now.weekday() <= 4 and now.hour >= 15) or (1 <= now.weekday() <= 5 and now.hour < 5)
+night_note = '<p class="warn">⚠ 目前是夜盤時段（交易日 15:00～隔天 05:00），數字會隨夜盤約每 15 分鐘變動，僅供參考，正式預測以早上 05:30 後為準</p>'
+# 只有夜盤時段才顯示：交易日 15:00 起到隔天 05:00（假日前一晚照開，假日當晚休市）
+sd = (now - dt.timedelta(hours=5)).date()
+in_night = closed_days.is_open(sd) and (now.hour >= 15 or now.hour < 5)
 if not in_night:
-    wd = now.weekday()
-    nxt = '今天 15:00' if wd <= 4 else '週一 15:00'
-    rest = '（週末休市）' if (wd == 5 and now.hour >= 5) or wd == 6 else ''
-    night_note = (f'<p class="warn">ⓘ 目前不是夜盤時段{rest}，夜盤時間是週一～五 15:00～隔天 05:00，'
+    nxt = '今天 15:00' if closed_days.is_open(sd) else closed_days.md(closed_days.next_open(sd)) + ' 15:00'
+    night_note = (f'<p class="warn">ⓘ 目前不是夜盤時段，夜盤時間是交易日 15:00～隔天 05:00，'
                   f'預測用的夜盤、外資、美股資料都不會變，所以網頁每 15 分鐘重整只會更新時間，數字會維持不變，'
-                  f'下次夜盤 {nxt} 開始，隔天 05:30 出下一個交易日的正式預估（遇國定假日休市另計）</p>')
+                  f'下次夜盤 {nxt} 開始，隔天 05:30 出下一個交易日的正式預估</p>')
+closed_box = closed_days.closed_html(now)
 
 # 提示文字改由瀏覽器在打開當下依臺北時間判斷（雲端寫入的版本只當沒有 JavaScript 時的備用）
 sess_js = """<script>
 (function(){
   function upd(){
-    var t = new Date(Date.now() + 8*3600*1000);
-    var wd = (t.getUTCDay() + 6) % 7, h = t.getUTCHours();
-    var night = (wd <= 4 && h >= 15) || (wd >= 1 && wd <= 5 && h < 5);
+    var h = new Date(Date.now() + 8*3600*1000).getUTCHours(), s = new Date(Date.now() + 3*3600*1000), op = !MK.why(s, MK.tw);
+    var night = op && (h >= 15 || h < 5);
     var el = document.getElementById('sessnote'); if (!el) return;
     if (night) {
-      el.innerHTML = '<p class="warn">⚠ 目前是夜盤時段（週一～五 15:00～隔天 05:00），數字會隨夜盤約每 15 分鐘變動，僅供參考，正式預測以早上 05:30 後為準</p>';
+      el.innerHTML = '<p class="warn">⚠ 目前是夜盤時段（交易日 15:00～隔天 05:00），數字會隨夜盤約每 15 分鐘變動，僅供參考，正式預測以早上 05:30 後為準</p>';
     } else {
-      var rest = ((wd == 5 && h >= 5) || wd == 6) ? '（週末休市）' : '';
-      var nxt = wd <= 4 ? '今天 15:00' : '週一 15:00';
-      el.innerHTML = '<p class="warn">ⓘ 目前不是夜盤時段' + rest + '，夜盤時間是週一～五 15:00～隔天 05:00，預測用的夜盤、外資、美股資料都不會變，所以網頁每 15 分鐘重整只會更新時間，數字會維持不變，下次夜盤 ' + nxt + ' 開始，隔天 05:30 出下一個交易日的正式預估（遇國定假日休市另計）</p>';
+      var nxt = op ? '今天 15:00' : MK.md(MK.next(s, MK.tw)) + ' 15:00';
+      el.innerHTML = '<p class="warn">ⓘ 目前不是夜盤時段，夜盤時間是交易日 15:00～隔天 05:00，預測用的夜盤、外資、美股資料都不會變，所以網頁每 15 分鐘重整只會更新時間，數字會維持不變，下次夜盤 ' + nxt + ' 開始，隔天 05:30 出下一個交易日的正式預估</p>';
     }
   }
   upd(); setInterval(upd, 60000);
@@ -264,6 +268,7 @@ table.tight{{font-size:12px}} .tight td,.tight th{{padding:4px 2px}} .tight th{{
 </style></head><body>
 <h1>台股預估：{title_day}</h1>
 <div class="sub">更新時間 {now:%Y/%m/%d %H:%M}　｜　前一交易日 {prev[4:6]}/{prev[6:]} 加權收盤 {A["taiex"][prev][3]:,.2f}</div>
+{closed_box}
 <div id="sessnote">{night_note}</div>
 <div class="tabs"><a data-t="t1">開盤預估</a><a data-t="t2">線索分數</a><a href="news.html">消息速報</a><a data-t="t3">預測紀錄</a><a data-t="t4">逐日回測</a></div>
 <div class="tp" id="p-t1">
