@@ -136,13 +136,13 @@ def esc(s): return html.escape(str(s))
 def fmt(k, v):
     return {'night': f'{v:+.2f}%', 'npos': f'{v+0.5:.0%} 位置', 'frn': f'{v:+,.0f} 億', 'doi': f'{v:+,.0f} 口',
             'twd': f'{v:+.2f}%', 'sox': f'{v:+.2f}%', 'tsm': f'{v:+.2f}%'}[k]
-def verdict(p):
+def verdict(p, up='走高', dn='走低'):  # 全天＝跟前一個交易日收盤比，用收漲／收跌；盤中＝跟開盤比，用走高／走低
     if p is None: return ('資料不足', '#888')
-    if p >= .65: return ('偏多（走高機率較高）', '#c0392b')
+    if p >= .65: return (f'偏多（{up}機率較高）', '#c0392b')
     if p >= .55: return ('略偏多', '#e67e22')
     if p > .45: return ('沒有明顯方向', '#7f8c8d')
     if p > .35: return ('略偏空', '#16a085')
-    return ('偏空（走低機率較高）', '#1e8449')
+    return (f'偏空（{dn}機率較高）', '#1e8449')
 wd = '一二三四五六日'
 title_day = f'{target.month}/{target.day}（{wd[target.weekday()]}）'
 gap_pts = (F['night'] / 100 * A['taiex'][prev][3]) if F else None
@@ -164,7 +164,7 @@ guide = ('<div class="rel how"><b>ⓘ 怎麼看</b><br>'
          + '③ <b>盤中</b>（收盤比開盤）歷來猜不準，盤中走勢請參考 <a href="news.html">消息速報</a>。</div>')
 cards = ''; btnote = ''
 for y, name, desc in [('y_day', '全天', '當天收盤會比前一個交易日收盤高還是低'), ('y_intra', '盤中', '開盤之後一路走高還是走低（收盤 vs 開盤）')]:
-    R = RES[y]; v, col = verdict(R['p']); bt = R['bt']
+    R = RES[y]; v, col = verdict(R['p'], *(('收漲', '收跌') if y == 'y_day' else ())); bt = R['bt']
     rel = '<div class="rel">盤中這一項歷來猜不準，盤中走勢建議看 <a href="news.html"><b>消息速報</b></a> 的 Claude 解讀和全天波動範圍</div>'
     if y == 'y_day' and R['p'] is not None:
         bi = bucket(R['p']); rr, rn = brate[bi]
