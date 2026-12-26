@@ -163,7 +163,7 @@ guide = ('<div class="rel how"><b>ⓘ 怎麼看</b><br>'
          + ''.join(f'　・{BK[i][1]}：過去 {brate[i][1]} 天命中 {brate[i][0]:.0f}%（{BK[i][2]}）<br>' for i in range(len(BK)) if brate[i][0] is not None)
          + '③ <b>盤中</b>（收盤比開盤）歷來猜不準，盤中走勢請參考 <a href="news.html">消息速報</a>。</div>')
 cards = ''; btnote = ''
-for y, name, desc in [('y_day', '全天', '收盤比前一天收盤高還是低'), ('y_intra', '盤中', '開盤之後一路走高還是走低（收盤 vs 開盤）')]:
+for y, name, desc in [('y_day', '全天', '當天收盤會比前一個交易日收盤高還是低'), ('y_intra', '盤中', '開盤之後一路走高還是走低（收盤 vs 開盤）')]:
     R = RES[y]; v, col = verdict(R['p']); bt = R['bt']
     rel = '<div class="rel">盤中這一項歷來猜不準，盤中走勢建議看 <a href="news.html"><b>消息速報</b></a> 的 Claude 解讀和全天波動範圍</div>'
     if y == 'y_day' and R['p'] is not None:
